@@ -92,7 +92,7 @@ A.DHome=C=>class extends C{renderVals(){const evs=datedFirst();const data=evs.sl
  const dots=data.map((x,k)=>({aria:'Ir a '+x.title,pick:()=>this.goTo(k),style:'height: 8px; border: 0; padding: 0; border-radius: 99px; cursor: pointer; transition: width .35s cubic-bezier(.2,.8,.2,1), background .35s; '+(k===ii?'width: 44px; background: #D6FF35;':'width: 14px; background: rgba(255,255,255,.4);')}));
  const base=super.renderVals();
  const top=evs.filter(e=>e.s==='now').slice(0,4).map((c,k)=>({...c,n:String(k+1),photo:!c.video}));
- const h=homeState();return {...globals(),...base,...h,...anydayVals(),cards,track,dots,prev:()=>this.step(-1,true),next:()=>this.step(1,true),top}}
+ const h=homeState();return {...globals(),...base,...h,np:h.next,...anydayVals(),cards,track,dots,prev:()=>this.step(-1,true),next:()=>this.step(1,true),top}}
  n(){return Math.max(1,Math.min(6,datedFirst().length))}
  snapTo(j,after){this.setState({j,snap:true});requestAnimationFrame(()=>requestAnimationFrame(()=>{this.state.snap=false;after?after():this.setState({})}))}
  step(d,user){const n=this.n();if(n<2)return;if(user)this.restart();let j=this.state.j||0;
@@ -129,8 +129,8 @@ A.DExplorar=C=>class extends C{constructor(p){super(p);this.state={mode:TV.explo
  const busy=new Set(dated.filter(e=>e.starts).map(e=>dayKey(e.starts)));const ws=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];const today=new Date();
  const off=st.dayOff||0;const MES=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
  const days=Array.from({length:14},(_,k)=>{const d=new Date(today.getTime()+(off+k)*864e5),key=dayKey(d),on=st.day===key;return {n:d.getDate(),w:ws[d.getDay()],month:k===0||d.getDate()===1?MES[d.getMonth()]:'',on,pick:()=>this.setState({day:on?null:key}),
-  style:'flex: 0 0 66px; height: 84px; border-radius: 99px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-family: inherit; cursor: pointer; transition: background .2s ease-out, color .2s ease-out; '+(on?'border: 0; background: #08091A; color: #D6FF35;':'border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.08); color: #FFFFFF;'),
-  dot:'width: 5px; height: 5px; border-radius: 50%; background: '+(busy.has(key)?(on?'#D6FF35':'#FFFFFF'):'transparent')+';'}});
+  style:'flex: 0 0 66px; height: 84px; border-radius: 99px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-family: inherit; cursor: pointer; transition: background .2s ease-out, color .2s ease-out; '+(on?'border: 0; background: #08091A; color: #D6FF35;':'border: 1px solid #E1E5F0; background: #FFFFFF; color: #8A90A8;'),
+  dot:'width: 5px; height: 5px; border-radius: 50%; background: '+(busy.has(key)?(on?'#D6FF35':'#1238FF'):'transparent')+';'}});
  const pool=fecha?dated:open;const F=pool.filter(e=>e.s==='now').slice(0,3);const f=F.length?st.f%F.length:0;
  const feat=F.length&&!q?F.map((x,k)=>({...x,cat:String(fecha?x.cat:(KIND_LABEL[x.kind]||x.cat)).toUpperCase(),when:fecha?x.when:(x.hours||x.validity),hidden:k!==f,slide:'position: absolute; inset: 0; transition: opacity .7s cubic-bezier(.4,0,.2,1); opacity: '+(k===f?1:0)+'; z-index: '+(k===f?1:0)+';'})):[];
  const fdots=F.map((x,k)=>'height: 6px; border-radius: 99px; '+(k===f?'width: 30px; background: #D6FF35;':'width: 12px; background: rgba(255,255,255,.5);'));
