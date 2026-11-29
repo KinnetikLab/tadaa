@@ -38,6 +38,7 @@ jobs:
           node --check web/tv-portals.js
           node --check web/landings/landing.js
           node --check server/src/invitations.mjs
+          node --check server/src/account.mjs
           node --check server/scripts/seed-vibrante-demo.mjs
           node tools/build-vibrante.mjs && git diff --exit-code web/tv-screens.js
           node --check server/src/features.mjs
