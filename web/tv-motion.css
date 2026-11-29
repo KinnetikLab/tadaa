@@ -110,7 +110,8 @@ body.tv-auth nav [data-tv-link="membresia"],body.tv-auth header [data-tv-link="m
 .ub-bell.has .ub-dot{display:block;height:17px;min-width:17px;padding:0 4px;top:2px;right:0;text-align:center}
 .ub-pill{display:flex;align-items:center;gap:10px;height:50px;padding:0 14px 0 5px;border-radius:99px;background:rgba(8,9,26,.3);border:1px solid rgba(255,255,255,.16);color:#fff;cursor:pointer;font:inherit;text-align:left;transition:background .2s,transform .12s ease-out}
 .ub-pill:hover{background:rgba(8,9,26,.45)}.ub-pill>svg{width:14px;height:14px;opacity:.8}
-.ub-av{width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:#D6FF35;color:#08091A;display:grid;place-items:center;font:800 16px Outfit,sans-serif}
+.ub-av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.ub-av{overflow:hidden;width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:#D6FF35;color:#08091A;display:grid;place-items:center;font:800 16px Outfit,sans-serif}
 .ub-nm{display:flex;flex-direction:column;line-height:1.15}.ub-nm b{font-size:14px}.ub-nm small{font-size:11.5px;color:#D9E0FF}
 .ub-in,.ub-join{height:46px;padding:0 20px;border-radius:99px;display:inline-flex;align-items:center;font:800 14px 'Plus Jakarta Sans',sans-serif;text-decoration:none;cursor:pointer}
 .ub-in{color:#fff;border:1px solid rgba(255,255,255,.35)}.ub-join{border:0;background:#D6FF35;color:#08091A}

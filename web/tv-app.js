@@ -193,11 +193,13 @@ async function openNotif(btn){const p=pop(btn,`<div class="ub-h"><b>Notificacion
   :`<div class="ub-empty"><span class="ub-ni">${ubi('bell')}</span><b>Todo al día</b><small>Aquí te avisamos cuando abra un Now! al que te inscribiste, cuando tu boleto final esté listo, si te sale un Golden Ticket o cuando tu membresía esté por vencer.</small></div>`;
  p.querySelector('[data-act="readall"]').onclick=async()=>{await fetch('/api/v2/notifications/read',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','x-tadaa-csrf':window.TadaaApi?.csrf?.()||''},body:'{}'}).catch(()=>{});NOTIF.list.forEach(n=>n.read_at=n.read_at||new Date().toISOString());NOTIF.unread=0;paintBell();p.querySelectorAll('.ub-n.new').forEach(x=>x.classList.remove('new'))};
  p.querySelectorAll('.ub-n').forEach(a=>a.addEventListener('click',()=>{fetch('/api/v2/notifications/read',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','x-tadaa-csrf':window.TadaaApi?.csrf?.()||''},body:JSON.stringify({id:a.dataset.id})}).catch(()=>{});closeUB()}))}
+const ubAv=()=>{const u=TV.user||{};return u.avatar_url?`<span class="ub-av"><img src="${escH(u.avatar_url)}" alt=""></span>`:`<span class="ub-av">${escH((u.full_name||u.email||'T').trim().charAt(0).toUpperCase())}</span>`};
+addEventListener('tv-user',()=>{if(UB&&!UB.hidden)userbar(cur,mode)});
 async function openMenu(btn){const u=TV.user||{};let orgs=[];try{orgs=await TV.myOrgs()}catch{}
  const role=k=>orgs.some(o=>(o.kinds||[]).includes(k)||o.kind===k);const staff=orgs.some(o=>['owner','admin','staff'].includes(o.role));
  const item=(href,ic,label,sub)=>`<a class="ub-i" href="${href}">${ubi(ic)}<span>${label}${sub?`<small>${sub}</small>`:''}</span></a>`;
- const p=pop(btn,`<div class="ub-me"><span class="ub-av">${escH((TV.user?.full_name||TV.user?.email||'T').trim().charAt(0).toUpperCase())}</span><span><b>${escH(u.full_name||u.email||'Tu cuenta')}</b><small>${escH(u.email||'')}</small></span></div>
-  <div class="ub-g">${item('#cuenta','user-circle','Mi cuenta','Nivel, badges y beneficios')}${item('#wallet','wallet','Mi Wallet','Boletos y pases con QR')}${item('#membresia','crown-simple','Mi membresía')}${item('#cuenta','gear','Configuración','Datos, intereses y privacidad')}</div>
+ const p=pop(btn,`<div class="ub-me">${ubAv()}<span><b>${escH(u.full_name||u.email||'Tu cuenta')}</b><small>${escH(u.email||'')}</small></span></div>
+  <div class="ub-g">${item('#cuenta','user-circle','Mi cuenta','Nivel, badges y beneficios')}${item('#wallet','wallet','Mi Wallet','Boletos y pases con QR')}${item('#cuenta/membresia','crown-simple','Mi membresía','Detalle y pagos')}${item('#cuenta/configuracion','gear','Configuración','Datos, intereses y privacidad')}</div>
   ${orgs.length?`<div class="ub-g"><span class="ub-gl">Mis portales</span>${role('producer')?item('#productor','storefront','Portal de productores'):''}${role('company')||role('institution')?item('#empresa','briefcase','Portal de empresas'):''}${staff?item('#staff','qr-code','App de staff'):''}</div>`:''}
   <div class="ub-g"><button class="ub-i" data-act="logout">${ubi('sign-out')}<span>Cerrar sesión</span></button></div>`);if(!p)return;
  p.querySelector('[data-act="logout"]').onclick=async()=>{try{await window.TadaaApi.call('/api/v2/auth/logout','POST',{})}catch{}location.href='index.html'};
@@ -208,7 +210,7 @@ function userbar(route,mode){const show=mode==='D'&&UB_ROUTES.has(route);
  closeUB();UB.hidden=!show;if(!show)return;UB.dataset.theme=route==='now'?'dark':'blue';
  const lvl=TV.account?.level?.name||'';if(TV.user&&!TV.account&&!TV._acctP)TV._acctP=TV.loadAccount().then(()=>{if(UB&&!UB.hidden)userbar(cur,mode)});
  UB.innerHTML=TV.user?`<button class="ub-bell" aria-haspopup="dialog" aria-expanded="false">${ubi('bell')}<span class="ub-dot"></span></button>
-   <button class="ub-pill" aria-haspopup="menu" aria-expanded="false"><span class="ub-av">${escH((TV.user?.full_name||TV.user?.email||'T').trim().charAt(0).toUpperCase())}</span><span class="ub-nm"><b>${escH((TV.user.full_name||TV.user.email||'').split(/\s+/)[0])}</b><small>${escH(lvl?'Nivel '+lvl:'Mi cuenta')}</small></span>${ubi('caret-down')}</button>`
+   <button class="ub-pill" aria-haspopup="menu" aria-expanded="false">${ubAv()}<span class="ub-nm"><b>${escH((TV.user.full_name||TV.user.email||'').split(/\s+/)[0])}</b><small>${escH(lvl?'Nivel '+lvl:'Mi cuenta')}</small></span>${ubi('caret-down')}</button>`
   :`<a class="ub-in" href="login.html?next=${encodeURIComponent('index.html'+location.hash)}">Entrar</a><button class="ub-join">Únete</button>`;
  UB.querySelector('.ub-bell')?.addEventListener('click',e=>openNotif(e.currentTarget));UB.querySelector('.ub-pill')?.addEventListener('click',e=>openMenu(e.currentTarget));UB.querySelector('.ub-join')?.addEventListener('click',()=>TV.join());
  paintBell();loadNotif()}
