@@ -7,7 +7,8 @@ import {INTEGRATIONS,sanitizedCatalog,sanitizedRecord,validateFields} from './ca
 import {readVault,saveVault,writeAudit,auditRecent} from './vault.mjs';
 import {verifyPassword,isRateLimited,failedLogin,successfulLogin,createSession,currentSession,clearSession,csrfMatches} from './auth.mjs';
 import {checkConnection} from './tests.mjs';
-import {databaseStatus} from './db.mjs';
+import {databaseStatus,getPool} from './db.mjs';
+import {startPushDispatcher} from './account.mjs';
 import {platformRequest} from './platform.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../web');
 const PUBLIC_ORIGIN=process.env.PUBLIC_ORIGIN||'http://localhost:3000';
@@ -98,4 +99,5 @@ async function request(req,res){
  if(req.method==='HEAD'){res.writeHead(200);return res.end()}
  fs.createReadStream(target).pipe(res);
 }
+if(process.env.TADAA_PUSH!=='off')startPushDispatcher(getPool);
 http.createServer((req,res)=>{request(req,res).catch(e=>{console.error('Error:',e.name);if(!res.headersSent)send(res,500,{error:'Error de servidor'})})}).listen(PORT,'0.0.0.0',()=>console.log('TADAA! Beta2 core en puerto '+PORT));

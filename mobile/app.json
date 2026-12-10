@@ -3,29 +3,63 @@
     "name": "TADAA!",
     "slug": "tadaa-app",
     "scheme": "tadaa",
-    "version": "0.6.0",
+    "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/app-icon.png",
-    "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#1238FF",
+    "description": "Teatro, conciertos y experiencias con tarifas de convenio, Now! de último minuto, Golden Tickets y tus boletos con QR.",
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.tadaa.app"
+      "supportsTablet": false,
+      "bundleIdentifier": "com.tadaa.app",
+      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": {
+        "NSCameraUsageDescription": "TADAA! usa la cámara en la app de staff para leer los boletos en el acceso.",
+        "NSPhotoLibraryUsageDescription": "TADAA! usa tus fotos para que elijas tu imagen de perfil."
+      }
     },
     "android": {
       "package": "com.tadaa.app",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/app-icon.png",
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-mono.png",
         "backgroundColor": "#D6FF35"
-      }
+      },
+      "permissions": ["CAMERA"],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
     },
-    "description": "Plataforma TADAA! para descubrir, reservar y gestionar experiencias.",
     "plugins": [
-      "expo-video",
       "expo-font",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-image",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B0B0B"
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "backgroundColor": "#1238FF"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#1238FF"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "TADAA! usa la cámara en la app de staff para leer los boletos en el acceso.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "TADAA! usa tus fotos para que elijas tu imagen de perfil.",
+          "cameraPermission": false
         }
       ]
     ],
