@@ -23,7 +23,7 @@ jobs:
           node --check server/src/auth.mjs
           node --check server/src/vault.mjs
           node --check server/src/tests.mjs
-          node --check mobile/api-client.js
+          node --check mobile/src/links.js
       - name: Pruebas del servidor
         working-directory: server
         run: npm test

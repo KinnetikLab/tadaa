@@ -26,7 +26,9 @@ function limiter(req,tag,limit=12){const ip=req.socket.remoteAddress||'unknown',
 function passwordHash(pass){const salt=crypto.randomBytes(16);const h=crypto.scryptSync(pass,salt,64);return 'scrypt:'+salt.toString('hex')+':'+h.toString('hex')}
 function checkPassword(pass,stored){if(!stored||!stored.startsWith('scrypt:'))return false;try{const[,s,h]=stored.split(':'),a=crypto.scryptSync(pass,Buffer.from(s,'hex'),64),b=Buffer.from(h,'hex');return a.length===b.length&&crypto.timingSafeEqual(a,b)}catch{return false}}
 const nowPlus=ms=>new Date(Date.now()+ms);
-async function session(req){const cookie=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(COOKIE+'='));const token=cookie?.slice(COOKIE.length+1);if(!token||token.length>110)return null;const pool=getPool();const r=await pool.query(`SELECT s.id,s.csrf_token,u.id user_id,u.email,u.full_name,u.status FROM user_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()`,[hash(token)]);return r.rows[0]||null}
+async function session(req){const auth=String(req.headers.authorization||'');const cookie=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(COOKIE+'='));const token=auth.startsWith('Bearer ')?auth.slice(7).trim():cookie?.slice(COOKIE.length+1);if(!token||token.length>110)return null;const pool=getPool();const r=await pool.query(`SELECT s.id,s.csrf_token,u.id user_id,u.email,u.full_name,u.status FROM user_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()`,[hash(token)]);return r.rows[0]||null}
+// La app nativa no tiene cookies: recibe el token en el cuerpo y lo manda como Authorization: Bearer.
+const appToken=(req,res)=>req.headers['x-tadaa-client']==='app'&&res.tadaaToken?{token:res.tadaaToken}:{};
 const mutation=req=>['POST','PUT','PATCH','DELETE'].includes(req.method);
 function requireCSRF(req,s){if(mutation(req)&&String(req.headers['x-tadaa-csrf']||'')!==s?.csrf_token)throw invalid('Token de seguridad inválido',403)}
 async function requireUser(req){const s=await session(req);if(!s)throw invalid('Inicia sesión',401);if(s.status!=='active')throw invalid('Cuenta deshabilitada',403);requireCSRF(req,s);return s}
@@ -43,7 +45,7 @@ async function eligibility(uid){const r=await getPool().query(`SELECT
  EXISTS(SELECT 1 FROM company_employees e JOIN partner_agreements a ON a.organization_id=e.organization_id WHERE e.claimed_by=$1 AND e.active AND e.approved_at IS NOT NULL AND a.status='active' AND (a.ends_at IS NULL OR a.ends_at>now())) company,
  (SELECT max(current_period_end) FROM memberships WHERE user_id=$1 AND status='active' AND current_period_end>now()) membership_until,
  (SELECT max(ends_at) FROM membership_entitlements WHERE user_id=$1 AND status='active' AND starts_at<=now() AND ends_at>now()) entitlement_until`,[uid]);return r.rows[0]||{member:false,company:false}}
-async function issueSession(res,userId){const token=random(),csrf=random();await getPool().query('INSERT INTO user_sessions(user_id,token_hash,csrf_token,expires_at) VALUES($1,$2,$3,$4)',[userId,hash(token),csrf,nowPlus(14*24*3600000)]);res.setHeader('Set-Cookie',`${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=1209600${secure?'; Secure':''}`);return csrf}
+async function issueSession(res,userId){const token=random(),csrf=random();res.tadaaToken=token;await getPool().query('INSERT INTO user_sessions(user_id,token_hash,csrf_token,expires_at) VALUES($1,$2,$3,$4)',[userId,hash(token),csrf,nowPlus(14*24*3600000)]);res.setHeader('Set-Cookie',`${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=1209600${secure?'; Secure':''}`);return csrf}
 function validPerson(d){const name=clean(d.fullName||[d.givenName,d.middleNames,d.paternalSurname,d.maternalSurname].filter(Boolean).join(' '),120);const email=clean(d.email,254).toLowerCase();if(!isEmail(email)||name.length<3||typeof d.password!=='string'||d.password.length<12||d.password.length>128)throw invalid('Indica nombre, correo válido y contraseña de al menos 12 caracteres');return {name,email};}
 async function register(req,res){limiter(req,'register',6);const d=await reqBody(req),{name,email}=validPerson(d);if(d.confirmPassword!==undefined&&d.password!==d.confirmPassword)throw invalid('Las contraseñas no coinciden');if(!['company','membership'].includes(d.accessMode))throw invalid('Elige convenio o membresía');if(d.acceptTerms!==true)throw invalid('Debes aceptar los términos');const rfc=d.rfc?normalizeRfc(d.rfc):null;if(rfc&&!validRfc(rfc))throw invalid('RFC inválido: revisa los 12 o 13 caracteres');const p=getPool(),c=await p.connect();try{await c.query('BEGIN');if(rfc){const dup=await c.query('SELECT 1 FROM user_profiles WHERE upper(rfc)=$1',[rfc]);if(dup.rowCount)throw invalid('Ya existe una cuenta TADAA! con ese RFC. Inicia sesión: tus beneficios se reactivan en la misma cuenta.',409)}let e=null;if(d.accessMode==='company'){
   if(!uuid(d.organizationId)||!clean(d.employeeCode,64)||!clean(d.givenName,60))throw invalid('Empresa, nombre y número de colaborador obligatorios');
@@ -53,9 +55,9 @@ async function register(req,res){limiter(req,'register',6);const d=await reqBody
  await c.query(`INSERT INTO user_profiles(user_id,given_name,middle_names,paternal_surname,maternal_surname,address,interests,rfc) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[id,clean(d.givenName,60),clean(d.middleNames,80),clean(d.paternalSurname,70),clean(d.maternalSurname,70),JSON.stringify(d.address||{}),Array.isArray(d.interests)?d.interests.slice(0,15).map(x=>clean(x,40)):[],rfc]);
  if(e)await c.query('UPDATE company_employees SET claimed_by=$1,approved_at=NULL,updated_at=now() WHERE id=$2',[id,e.id]);
  if(d.accessMode==='membership')await c.query(`INSERT INTO memberships(user_id,rfc) VALUES($1,$2)`,[id,rfc]);
- await c.query('COMMIT');const csrf=await issueSession(res,id);return response(res,201,{ok:true,csrf,accessMode:d.accessMode,needsCompanyApproval:!!e,membershipPaymentRequired:!e});
+ await c.query('COMMIT');const csrf=await issueSession(res,id);return response(res,201,{ok:true,csrf,...appToken(req,res),accessMode:d.accessMode,needsCompanyApproval:!!e,membershipPaymentRequired:!e});
  }catch(err){await c.query('ROLLBACK');throw err}finally{c.release()}}
-async function login(req,res){limiter(req,'login',12);const d=await reqBody(req),p=getPool();const r=await p.query('SELECT id,password_hash,status FROM app_users WHERE email=$1',[clean(d.email,254).toLowerCase()]);const user=r.rows[0];if(!user||!checkPassword(String(d.password||''),user.password_hash)||user.status!=='active')throw invalid('Correo o contraseña incorrectos',401);const csrf=await issueSession(res,user.id);return response(res,200,{ok:true,csrf})}
+async function login(req,res){limiter(req,'login',12);const d=await reqBody(req),p=getPool();const r=await p.query('SELECT id,password_hash,status FROM app_users WHERE email=$1',[clean(d.email,254).toLowerCase()]);const user=r.rows[0];if(!user||!checkPassword(String(d.password||''),user.password_hash)||user.status!=='active')throw invalid('Correo o contraseña incorrectos',401);const csrf=await issueSession(res,user.id);return response(res,200,{ok:true,csrf,...appToken(req,res)})}
 async function publicCatalog(res,q){const p=getPool();const term=clean(q.get('q'),80);const cat=clean(q.get('category'),40);const r=await p.query(`SELECT e.id,e.title,e.slug,e.description,e.starts_at,e.ends_at,e.currency,e.metadata,e.ticketing_mode,e.membership_promo_enabled,e.membership_promo_days,
  v.name venue,ex.poster_url,ex.hero_url,ex.ticket_url,ex.mobile_url,ex.spotify_url,ex.maps_url,ex.picks,ex.credits,ex.instructions,
  (SELECT min(price_minor) FROM ticket_types tt WHERE tt.event_id=e.id AND (tt.sales_start IS NULL OR tt.sales_start<=now()) AND (tt.sales_end IS NULL OR tt.sales_end>now())) from_price_minor
@@ -349,7 +351,7 @@ async function adminPayment(req,res){requireAdmin(req);const vault=readVault(),s
  return response(res,200,{ok:true,mode:settings.mode,liveConfigured:!!settings.live?.key,realCheckoutReady:liveEnabled&&!!settings.live?.key,realPayments:settings.mode==='live'});
 }
 async function publicPaymentMode(res){const vault=readVault(),settings=vault.platformPayments||{};const enabled=process.env.TADAA_CLIP_CHECKOUT_ENABLED==='true'&&settings.mode==='live'&&!!settings.live?.key;return response(res,200,{mode:enabled?'clip':'internal_test',realPayments:enabled,provider:'clip-checkout-v2'});}
-async function clipCheckout(req,res,orderId){
+async function clipCheckout(req,res,orderId,app=false){
  const s=await requireUser(req);await expirePendingReservations();if(process.env.TADAA_CLIP_CHECKOUT_ENABLED!=='true')throw invalid('Checkout real de Clip todavía no está habilitado en este sitio.',503);
  const vault=readVault(),settings=vault.platformPayments||{};if(settings.mode!=='live'||!settings.live?.key)throw invalid('Clip no está configurado para cobros reales.',503);
  const p=getPool(),c=await p.connect();
@@ -357,10 +359,10 @@ async function clipCheckout(req,res,orderId){
   await c.query('BEGIN');
   const r=await c.query(`SELECT * FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE`,[orderId,s.user_id]);const o=r.rows[0];if(!o)throw invalid('Pedido no encontrado',404);if(o.status==='paid'){await c.query('COMMIT');return response(res,200,{ok:true,alreadyPaid:true});}if(o.status!=='pending')throw invalid('El pedido ya no está disponible',409);
   const prior=await c.query(`SELECT provider_reference,provider_payload FROM payments WHERE order_id=$1 AND provider='clip-checkout-v2' AND status='pending' ORDER BY created_at DESC LIMIT 1`,[o.id]);
-  if(prior.rowCount&&prior.rows[0].provider_payload?.payment_request_url){await c.query('COMMIT');return response(res,200,{ok:true,checkoutUrl:prior.rows[0].provider_payload.payment_request_url,reused:true});}
+  if(prior.rowCount&&prior.rows[0].provider_payload?.payment_request_url&&!app){await c.query('COMMIT');return response(res,200,{ok:true,checkoutUrl:prior.rows[0].provider_payload.payment_request_url,reused:true});}
   const amount=clipAmountFromMinor(o.total_minor);
   const origin=process.env.PUBLIC_ORIGIN;if(!origin||!origin.startsWith('https://'))throw invalid('PUBLIC_ORIGIN HTTPS no está configurado.');
-  const payload={amount:Number(amount),currency:o.currency||'MXN',purchase_description:`TADAA! pedido ${String(o.id).slice(0,8)}`,redirection_url:{success:`${origin}/index.html?payment=return&orderId=${o.id}#wallet`,error:`${origin}/index.html?payment=error&orderId=${o.id}#wallet`,default:`${origin}/index.html#wallet`},webhook_url:`${origin}/api/webhooks/clip/checkout`,metadata:{external_reference:o.id},custom_payment_options:{payment_method_types:['debit','credit','cash']}};
+  const payload={amount:Number(amount),currency:o.currency||'MXN',purchase_description:`TADAA! pedido ${String(o.id).slice(0,8)}`,redirection_url:app?{success:`${origin}/app-pago.html?status=success&orderId=${o.id}`,error:`${origin}/app-pago.html?status=error&orderId=${o.id}`,default:`${origin}/app-pago.html?orderId=${o.id}`}:{success:`${origin}/index.html?payment=return&orderId=${o.id}#wallet`,error:`${origin}/index.html?payment=error&orderId=${o.id}#wallet`,default:`${origin}/index.html#wallet`},webhook_url:`${origin}/api/webhooks/clip/checkout`,metadata:{external_reference:o.id},custom_payment_options:{payment_method_types:['debit','credit','cash']}};
   const clip=await fetch('https://api.payclip.com/v2/checkout',{method:'POST',headers:{Authorization:`Basic ${settings.live.key}`,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
   const result=await clip.json().catch(()=>({}));if(!clip.ok)throw invalid(`Clip no pudo crear el checkout (HTTP ${clip.status}). Revisa la configuración de la cuenta y las credenciales.`,502);
   const paymentId=result.payment_request_id||result.id,url=result.payment_request_url||result.url;if(!paymentId||!url)throw invalid('Clip respondió sin identificador o URL de checkout.',502);
@@ -423,6 +425,19 @@ export async function platformRequest(req,res,pathname,url){if(!pathname.startsW
   if(pathname==='/api/v2/auth/register'&&req.method==='POST')return await register(req,res),true;
   if(pathname==='/api/v2/auth/login'&&req.method==='POST')return await login(req,res),true;
   if(pathname==='/api/v2/auth/me'&&req.method==='GET')return await me(req,res),true;
+  if(pathname==='/api/v2/me/delete-account'&&req.method==='POST'){limiter(req,'delete',5);const s=await requireUser(req),d=await reqBody(req);const u=await p.query('SELECT password_hash FROM app_users WHERE id=$1',[s.user_id]);
+   if(!checkPassword(String(d.password||''),u.rows[0]?.password_hash))throw invalid('Contraseña incorrecta',401);
+   // Se borran los datos personales; los pedidos pagados se conservan sin nombre por obligación fiscal.
+   const c=await p.connect();try{await c.query('BEGIN');
+    await c.query(`UPDATE app_users SET email='eliminada-'||id||'@eliminada.tadaa.mx',full_name='Cuenta eliminada',phone=NULL,password_hash=NULL,status='deleted',updated_at=now() WHERE id=$1`,[s.user_id]);
+    await c.query(`UPDATE user_profiles SET given_name=NULL,middle_names=NULL,paternal_surname=NULL,maternal_surname=NULL,address='{}'::jsonb,interests='{}',rfc=NULL,preferences='{}'::jsonb,updated_at=now() WHERE user_id=$1`,[s.user_id]);
+    for(const t of ['user_avatars','user_push_tokens','user_notifications','event_favorites','now_signups'])await c.query(`DELETE FROM ${t} WHERE user_id=$1`,[s.user_id]);
+    await c.query(`UPDATE company_employees SET claimed_by=NULL,updated_at=now() WHERE claimed_by=$1`,[s.user_id]);
+    await c.query(`UPDATE memberships SET status='cancelled',auto_renew_authorized=false,cancel_at_period_end=true,updated_at=now() WHERE user_id=$1 AND status IN('active','pending')`,[s.user_id]);
+    await c.query('UPDATE user_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',[s.user_id]);
+    await c.query('COMMIT')}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+   await audit(s.user_id,'account_deleted','app_users',s.user_id,{}).catch(()=>{});
+   res.setHeader('Set-Cookie',`${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure?'; Secure':''}`);return response(res,200,{ok:true}),true}
   if(pathname==='/api/v2/auth/logout'&&req.method==='POST'){const s=await requireUser(req);await p.query('UPDATE user_sessions SET revoked_at=now() WHERE id=$1',[s.id]);res.setHeader('Set-Cookie',`${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure?'; Secure':''}`);return response(res,200,{ok:true}),true}
   if(pathname==='/api/v2/profile'&&req.method==='PATCH'){const s=await requireUser(req),d=await reqBody(req);await p.query(`UPDATE user_profiles SET interests=$1,address=$2,updated_at=now() WHERE user_id=$3`,[Array.isArray(d.interests)?d.interests.slice(0,15).map(x=>clean(x,40)):[],JSON.stringify(d.address||{}),s.user_id]);return response(res,200,{ok:true}),true}
   if(pathname==='/api/v2/favorites'&&req.method==='GET'){const s=await requireUser(req);const r=await p.query('SELECT event_id FROM event_favorites WHERE user_id=$1',[s.user_id]);return response(res,200,{ids:r.rows.map(x=>x.event_id)}),true}
@@ -437,7 +452,7 @@ export async function platformRequest(req,res,pathname,url){if(!pathname.startsW
   if(pathname==='/api/v2/merch'&&req.method==='GET')return await merchCatalog(res),true;
   if(pathname==='/api/v2/merch/orders'&&req.method==='POST')return await merchOrder(req,res),true;
   if(pathname==='/api/v2/campaigns'&&req.method==='GET')return await publicCampaigns(res),true;
-  if(pathname==='/api/v2/checkout/clip'&&req.method==='POST'){const d=await reqBody(req);return await clipCheckout(req,res,d.orderId),true;}
+  if(pathname==='/api/v2/checkout/clip'&&req.method==='POST'){const d=await reqBody(req);return await clipCheckout(req,res,d.orderId,d.client==='app'),true;}
   if(parts[2]==='orders'&&uuid(parts[3])&&parts[4]==='payment-status'&&req.method==='GET')return await orderPaymentStatus(req,res,parts[3]),true;
   if(pathname==='/api/webhooks/clip/checkout'&&req.method==='POST')return await clipWebhook(req,res),true;
   if(pathname==='/api/v2/membership'&&req.method==='GET')return await membershipSummary(req,res),true;

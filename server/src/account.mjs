@@ -7,6 +7,12 @@ async function companyLink(p,uid){const r=await p.query(`SELECT o.name org,e.emp
 
 export async function accountRequest(req,res,url,parts,ctx){
  const {getPool,response,invalid,reqBody,clean,requireUser,uuid,audit}=ctx;const p=getPool();const M=req.method,path=url.pathname;
+ if(path==='/api/v2/me/push-token'&&(M==='POST'||M==='DELETE')){const s=await requireUser(req),d=await reqBody(req).catch(()=>({}));const token=String(d.token||'');
+  if(!/^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$/.test(token))throw invalid('Token de notificaciones inválido');
+  if(M==='DELETE'){await p.query('DELETE FROM user_push_tokens WHERE token=$1 AND user_id=$2',[token,s.user_id]);return response(res,200,{ok:true}),true}
+  const platform=['ios','android'].includes(d.platform)?d.platform:null;
+  await p.query(`INSERT INTO user_push_tokens(token,user_id,platform) VALUES($1,$2,$3) ON CONFLICT (token) DO UPDATE SET user_id=EXCLUDED.user_id,platform=EXCLUDED.platform,last_seen_at=now()`,[token,s.user_id,platform]);
+  return response(res,200,{ok:true}),true}
  if(path==='/api/v2/me/profile'&&M==='GET'){const s=await requireUser(req);
   const [u,co,m,ent,pay,av]=await Promise.all([
    p.query(`SELECT u.email,u.phone,u.full_name,u.created_at,pr.given_name,pr.middle_names,pr.paternal_surname,pr.maternal_surname,pr.address,pr.interests,pr.preferences,pr.rfc FROM app_users u LEFT JOIN user_profiles pr ON pr.user_id=u.id WHERE u.id=$1`,[s.user_id]),
@@ -47,3 +53,20 @@ export async function accountRequest(req,res,url,parts,ctx){
  if(parts[2]==='avatars'&&uuid(parts[3])&&parts.length===4&&M==='GET'){await requireUser(req);const r=await p.query('SELECT mime,data FROM user_avatars WHERE user_id=$1',[parts[3]]);if(!r.rowCount)throw invalid('Sin foto',404);
   res.writeHead(200,{'Content-Type':r.rows[0].mime,'Cache-Control':'private, max-age=31536000, immutable','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"});res.end(r.rows[0].data);return true}
  return false}
+
+/* Push: cada 20 s manda por Expo las notificaciones nuevas (cualquier parte del servidor que inserte en user_notifications llega al teléfono). */
+const appPath=u=>{const h=String(u||'').split('#')[1]||'';return h?'/'+h.replace(/^\/+/,''):'/'};
+export function startPushDispatcher(getPool){
+ let busy=false;
+ const tick=async()=>{if(busy)return;const p=getPool();if(!p)return;busy=true;
+  try{const r=await p.query(`WITH due AS (SELECT id FROM user_notifications WHERE pushed_at IS NULL ORDER BY created_at LIMIT 200 FOR UPDATE SKIP LOCKED)
+    UPDATE user_notifications n SET pushed_at=now() FROM due WHERE n.id=due.id RETURNING n.id,n.user_id,n.title,n.message,n.action_url,n.created_at`);
+   const fresh=r.rows.filter(n=>Date.now()-new Date(n.created_at).getTime()<3600000);if(!fresh.length)return;
+   const t=await p.query('SELECT token,user_id FROM user_push_tokens WHERE user_id=ANY($1::uuid[])',[[...new Set(fresh.map(n=>n.user_id))]]);if(!t.rowCount)return;
+   const msgs=[];for(const n of fresh)for(const x of t.rows)if(x.user_id===n.user_id)msgs.push({to:x.token,title:n.title,body:n.message||'',sound:'default',data:{id:n.id,path:appPath(n.action_url)}});
+   for(let i=0;i<msgs.length;i+=100){const resp=await fetch('https://exp.host/--/api/v2/push/send',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(msgs.slice(i,i+100))});
+    const out=await resp.json().catch(()=>({}));const dead=(out.data||[]).map((x,k)=>x?.details?.error==='DeviceNotRegistered'?msgs[i+k].to:null).filter(Boolean);
+    if(dead.length)await p.query('DELETE FROM user_push_tokens WHERE token=ANY($1)',[dead])}
+  }catch(e){console.error('Push:',e.message)}finally{busy=false}};
+ setInterval(tick,20000).unref();
+}

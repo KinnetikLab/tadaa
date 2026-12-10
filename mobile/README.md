@@ -1,27 +1,40 @@
-# TADAA! Mobile · Expo
+# TADAA! · App nativa (iOS y Android)
 
-La aplicación sigue siendo un prototipo de interfaz. `api-client.js` solo consulta el endpoint público de estado; no implementa aún inicio de sesión, pedidos, reservas, Wallet ni pagos reales.
+App en React Native con Expo, conectada a la plataforma real (`https://tadaa.1wp.site`). No carga el sitio web: cada pantalla es nativa y consume la API `/api/v2`.
 
-## Configuración sencilla
+## Qué hace
 
-1. Instala Node.js 22 LTS o superior en macOS.
-2. Desde esta carpeta ejecuta `npm install`.
-3. Copia `.env.example` a `.env` y coloca la URL HTTPS pública del backend en `EXPO_PUBLIC_TADAA_API_URL`.
-4. Ejecuta `npx expo start` para abrir la app en Expo Go.
+- **Inicio**: tu próximo plan con acceso directo al QR, Now! abierto, populares y categorías.
+- **Cartelera**: búsqueda, categorías y eventos agrupados por día.
+- **Evento**: zonas y precios, mapa de asientos, extras (combos y merch), Golden Ticket, favoritos, compartir y compra.
+- **Pago**: Clip en una hoja segura del sistema que regresa a la app (`tadaa://pago`); en modo de pruebas usa el simulador interno del servidor.
+- **Wallet y pase**: boletos con QR firmado que se renueva cada minuto, brillo al máximo mientras se muestra, extras incluidos y pases provisionales.
+- **Golden Ticket**: revelación del premio.
+- **Now!**: inscripción, cuenta regresiva y compra cuando abre.
+- **Cuenta**: foto de perfil, nivel y badges, membresía (convenio, pagada o regalo) con historial de pagos, datos (bloqueados por convenio), intereses, privacidad, notificaciones y eliminación de cuenta.
+- **Avisos y push**: los avisos del servidor llegan como notificación push y abren la pantalla correcta.
+- **App de staff**: escáner de QR con la cámara, linterna y búsqueda por folio o nombre.
 
-## Preparar EAS
+## Sesión
+
+La app no usa cookies: al entrar manda `x-tadaa-client: app`, el servidor devuelve un token que se guarda en el llavero del teléfono (SecureStore) y viaja como `Authorization: Bearer`. Los cambios llevan además el token CSRF.
+
+## Desarrollo
 
 ```bash
 npm install
-npx eas-cli login
-npx eas-cli build:configure
-npx eas-cli build --platform all --profile preview
+cp .env.example .env      # apunta a la plataforma
+npx expo start            # Expo Go o development build
 ```
 
-Para producción, cuando los módulos de negocio estén implementados y probados:
+## Builds y envío a las tiendas (EAS)
 
 ```bash
-npx eas-cli build --platform all --profile production
+npx eas-cli login                       # cuenta kinnetik-dev
+npm run build:preview                   # APK e IPA internos para probar
+npm run build:prod                      # builds de tienda (la versión de compilación sube sola)
+npm run submit:ios                      # sube el último build a App Store Connect / TestFlight
+npm run submit:android                  # sube el último build a Google Play (pista interna, borrador)
 ```
 
-Los identificadores configurados son `com.tadaa.app` para iOS y Android. Deben comprobarse como disponibles en las cuentas de las tiendas antes de publicar. No pongas claves privadas ni secretos en variables `EXPO_PUBLIC_`.
+Identificador en ambas tiendas: `com.tadaa.app`.
